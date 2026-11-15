@@ -1,0 +1,23 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: change-me-in-production
+    depends_on: [db, redis]
+  worker:
+    build: .
+    command: celery -A app.tasks worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+      REDIS_URL: redis://redis:6379/0
+    depends_on: [db, redis]
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: ledger, POSTGRES_PASSWORD: ledger, POSTGRES_DB: ledger}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7
+volumes: {pgdata: {}}
