@@ -1,5 +1,8 @@
 import os
 from fastapi import FastAPI, Depends, HTTPException, Header, UploadFile, Query
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+import pathlib
 from sqlalchemy.orm import Session
 from .database import Base, engine, get_db
 from .models import User, Account, Transaction
@@ -10,8 +13,13 @@ from .services import post_transaction, reconcile_account, InsufficientFunds
 from .statement_import import import_statement_csv
 
 Base.metadata.create_all(bind=engine)
+STATIC_DIR = pathlib.Path(__file__).parent / "static"
 app = FastAPI(title="Ledger & Reconciliation API",
               description="Double-entry ledger with idempotent posting and statement reconciliation.")
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
 
 @app.get("/health")
 def health():

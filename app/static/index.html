@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger & Reconciliation</title>
+<style>
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:#0f172a;color:#e2e8f0}
+  header{padding:20px 24px;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  h1{font-size:20px;margin:0} h1 span{color:#38bdf8}
+  main{max-width:980px;margin:0 auto;padding:24px;display:grid;gap:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px}
+  .card h2{margin:0 0 12px;font-size:15px;color:#7dd3fc;text-transform:uppercase;letter-spacing:.06em}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  input,select{background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:8px;padding:10px 12px;flex:1;min-width:140px}
+  button{background:#0284c7;color:#fff;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;font-weight:600}
+  button:hover{background:#0369a1} button.ghost{background:#334155}
+  .accounts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .acct{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:14px}
+  .acct .name{color:#94a3b8;font-size:13px} .acct .bal{font-size:24px;font-weight:700;margin-top:4px}
+  .acct .id{color:#64748b;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td,th{padding:8px;border-bottom:1px solid #334155;text-align:left}
+  .pill{padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  .posted{background:#164e63;color:#7dd3fc}.reconciled{background:#14532d;color:#86efac}
+  #msg{white-space:pre-wrap;background:#020617;border:1px solid #334155;border-radius:10px;padding:12px;font-family:ui-monospace,monospace;font-size:13px;min-height:44px}
+  .hidden{display:none} .muted{color:#94a3b8;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ledger <span>&amp;</span> Reconciliation</h1>
+  <div class="row">
+    <a href="/docs" style="color:#7dd3fc;text-decoration:none;font-weight:600">API Docs</a>
+    <button class="ghost hidden" id="logoutBtn" onclick="logout()">Logout</button>
+  </div>
+</header>
+<main>
+  <section class="card" id="authCard">
+    <h2>Login / Register</h2>
+    <div class="row">
+      <input id="email" type="email" placeholder="Email" value="arpit@test.com">
+      <input id="password" type="password" placeholder="Password" value="password123">
+      <button onclick="auth('/auth/login')">Login</button>
+      <button class="ghost" onclick="auth('/auth/register')">Register</button>
+    </div>
+    <p class="muted">Demo account: arpit@test.com / password123 (register first if login fails)</p>
+  </section>
+
+  <div id="app" class="hidden" style="display:grid;gap:18px">
+    <section class="card">
+      <h2>Your Accounts</h2>
+      <div class="accounts" id="accounts"></div>
+      <div class="row" style="margin-top:14px">
+        <input id="newAcctName" placeholder="New account name">
+        <input id="newAcctBal" type="number" placeholder="Opening balance (₹)" value="0">
+        <button onclick="createAccount()">+ Create account</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Send Money</h2>
+      <div class="row">
+        <select id="fromAcct"></select>
+        <select id="toAcct"></select>
+        <input id="amount" type="number" placeholder="Amount (₹)" value="250">
+        <input id="reference" placeholder="Reference" value="TXN-1">
+        <button onclick="sendMoney()">Send</button>
+      </div>
+      <p class="muted">Each click generates a fresh idempotency key. Retrying with the same key never double-charges.</p>
+    </section>
+
+    <section class="card">
+      <h2>Reconciliation</h2>
+      <div class="row">
+        <select id="stmtAcct"></select>
+        <input id="stmtFile" type="file" accept=".csv">
+        <button onclick="uploadStatement()">Upload statement</button>
+        <button class="ghost" onclick="reconcile()">Run reconciliation</button>
+      </div>
+      <p class="muted">CSV format: reference,amount_paise (use sample_statement.csv from the repo)</p>
+    </section>
+
+    <section class="card">
+      <h2>Recent Transactions</h2>
+      <table><thead><tr><th>ID</th><th>Reference</th><th>From → To</th><th>Amount</th><th>Status</th></tr></thead>
+      <tbody id="txns"></tbody></table>
+    </section>
+  </div>
+
+  <section class="card"><h2>Result</h2><div id="msg">Login to begin.</div></section>
+</main>
+<script>
+let token = localStorage.getItem('token') || '';
+const $ = id => document.getElementById(id);
+const inr = paise => '₹' + (paise/100).toLocaleString('en-IN',{minimumFractionDigits:2});
+function show(obj){ $('msg').textContent = typeof obj === 'string' ? obj : JSON.stringify(obj,null,2); }
+async function api(path, opts={}){
+  const res = await fetch(path, {...opts, headers:{'Content-Type':'application/json',
+    ...(token?{Authorization:'Bearer '+token}:{}), ...(opts.headers||{})}});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw data;
+  return data;
+}
+async function auth(path){
+  try{
+    const d = await api(path,{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});
+    token = d.access_token; localStorage.setItem('token',token);
+    show('Logged in ✓'); refresh();
+  }catch(e){ show(e); }
+}
+function logout(){ token=''; localStorage.removeItem('token'); location.reload(); }
+async function refresh(){
+  if(!token) return;
+  try{
+    const accounts = await api('/accounts');
+    $('authCard').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    $('accounts').innerHTML = accounts.map(a =>
+      `<div class="acct"><div class="name">${a.name}</div><div class="bal">${inr(a.balance_paise)}</div><div class="id">Account #${a.id} • ${a.currency}</div></div>`).join('')
+      || '<p class="muted">No accounts yet — create one below.</p>';
+    const opts = accounts.map(a=>`<option value="${a.id}">${a.name} (#${a.id})</option>`).join('');
+    $('fromAcct').innerHTML = opts; $('toAcct').innerHTML = opts; $('stmtAcct').innerHTML = opts;
+    if(accounts.length>1) $('toAcct').selectedIndex = 1;
+    const txns = await api('/transactions');
+    $('txns').innerHTML = txns.map(t =>
+      `<tr><td>${t.id}</td><td>${t.reference}</td><td>#${t.from_account_id} → #${t.to_account_id}</td><td>${inr(t.amount_paise)}</td><td><span class="pill ${t.status}">${t.status}</span></td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">No transactions yet.</td></tr>';
+  }catch(e){ show(e); }
+}
+async function createAccount(){
+  try{
+    const d = await api('/accounts',{method:'POST',body:JSON.stringify({
+      name:$('newAcctName').value||'Account', currency:'INR',
+      opening_balance_paise: Math.round(parseFloat($('newAcctBal').value||0)*100)})});
+    show(d); refresh();
+  }catch(e){ show(e); }
+}
+async function sendMoney(){
+  try{
+    const d = await api('/transactions',{method:'POST',
+      headers:{'Idempotency-Key':'web-'+Date.now()},
+      body:JSON.stringify({from_account_id:+$('fromAcct').value,to_account_id:+$('toAcct').value,
+        amount_paise:Math.round(parseFloat($('amount').value)*100),reference:$('reference').value})});
+    show(d); refresh();
+  }catch(e){ show(e); }
+}
+async function uploadStatement(){
+  const f = $('stmtFile').files[0];
+  if(!f) return show('Choose a CSV file first.');
+  const form = new FormData(); form.append('file',f);
+  try{
+    const res = await fetch(`/accounts/${$('stmtAcct').value}/statement`,
+      {method:'POST',headers:{Authorization:'Bearer '+token},body:form});
+    show(await res.json());
+  }catch(e){ show(String(e)); }
+}
+async function reconcile(){
+  try{ show(await api(`/accounts/${$('stmtAcct').value}/reconcile`,{method:'POST'})); refresh(); }
+  catch(e){ show(e); }
+}
+refresh();
+</script>
+</body>
+</html>

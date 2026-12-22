@@ -9,7 +9,11 @@ It mirrors real payment-system problems: money must never be created or lost,
 retried requests must never double-post, and internal records must reconcile
 against external statements — with mismatches surfaced, not hidden.
 
+## Web dashboard
+Open http://127.0.0.1:8000/ after starting the server — a simple dashboard for login, accounts, sending money, statement upload and reconciliation (API docs remain at /docs).
+
 ## Features
+- Web dashboard (single-page HTML/JS served by FastAPI)
 - JWT auth (register/login), per-user accounts
 - Double-entry transactions: every debit has an equal credit; legs sum to zero
 - Money stored in paise (integer minor units) — no float rounding errors
