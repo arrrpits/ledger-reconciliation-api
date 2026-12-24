@@ -1,6 +1,6 @@
-# Ledger & Reconciliation API
+# Ledger & Reconciliation Platform
 
-A fintech-style backend service: a **double-entry ledger** with **idempotent
+A fintech-style full-stack platform (FastAPI backend + web dashboard): a **double-entry ledger** with **idempotent
 transaction posting** and **bank-statement reconciliation**, built with
 FastAPI, PostgreSQL, SQLAlchemy, Celery/Redis and Docker.
 
@@ -95,7 +95,7 @@ curl -X POST localhost:8000/accounts/1/reconcile -H "Authorization: Bearer <TOKE
 
 ## Tests
 ```bash
-pytest -q
+python -m pytest -q
 ```
 
 ## Roadmap (your next steps)
